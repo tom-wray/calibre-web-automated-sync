@@ -1,0 +1,18 @@
+# Official Calibre-Web Automated plus the bulk metadata endpoint (cps/sync_api.py, GET /ajax/books)
+# that CWA Library Sync uses to read a whole library in a few requests.
+# Build from the repository root: docker build -f sync-image/Dockerfile .
+ARG CWA_IMAGE=ghcr.io/crocodilestick/calibre-web-automated:latest
+FROM ${CWA_IMAGE}
+
+COPY --chown=abc:abc cps/sync_api.py /app/calibre-web-automated/cps/sync_api.py
+
+# Register the blueprint next to CWA's own. Fails the build, rather than shipping an image
+# without the endpoint, if CWA ever changes the lines it hooks onto.
+RUN main=/app/calibre-web-automated/cps/main.py && \
+    if ! grep -q "from .sync_api import sync_api" "$main"; then \
+      grep -q "^    from .opds import opds$" "$main" && \
+      grep -q "^    app.register_blueprint(cwa_internal)$" "$main" && \
+      sed -i -e "s/^    from .opds import opds$/&\n    from .sync_api import sync_api/" \
+             -e "s/^    app.register_blueprint(cwa_internal)$/&\n    app.register_blueprint(sync_api)/" "$main" && \
+      grep -q "^    app.register_blueprint(sync_api)$" "$main" ; \
+    fi

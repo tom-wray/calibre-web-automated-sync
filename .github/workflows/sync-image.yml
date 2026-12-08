@@ -1,0 +1,93 @@
+name: Sync image
+
+# Builds ghcr.io/<owner>/calibre-web-automated-sync: the official CWA image plus cps/sync_api.py
+# (see sync-image/Dockerfile). Runs when the endpoint changes, by hand, and daily, when it only
+# rebuilds if CWA published a new image, so updates to CWA reach this image within a day.
+on:
+  push:
+    branches: [main]
+    paths: ["cps/sync_api.py", "sync-image/**", ".github/workflows/sync-image.yml"]
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: sync-image
+  cancel-in-progress: false
+
+env:
+  # GitHub's registry: the same images as Docker Hub, without its pull limits
+  CWA_IMAGE: ghcr.io/crocodilestick/calibre-web-automated:latest
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/calibre-web-automated-sync" >> "$GITHUB_ENV"
+
+      - name: Check for a new CWA image
+        id: base
+        run: |
+          base=$(docker buildx imagetools inspect "$CWA_IMAGE" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$base" >> "$GITHUB_OUTPUT"
+          built=$(docker buildx imagetools inspect "$IMAGE:latest" \
+            --format '{{ index (index .Image "linux/amd64").Config.Labels "cwa-sync.base-digest" }}' 2>/dev/null || true)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$built" = "$base" ]; then
+            echo "CWA hasn't changed since the last build."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-qemu-action@v3
+        if: steps.base.outputs.skip != 'true'
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.base.outputs.skip != 'true'
+
+      - name: Smoke test (amd64)
+        if: steps.base.outputs.skip != 'true'
+        run: |
+          docker buildx build --load -t sync-test -f sync-image/Dockerfile --build-arg CWA_IMAGE="$CWA_IMAGE@${{ steps.base.outputs.digest }}" .
+          docker run -d --name cwa -p 8083:8083 -e PUID=1000 -e PGID=1000 -e TZ=Etc/UTC sync-test
+          for i in $(seq 1 90); do
+            curl -sf -o /dev/null http://localhost:8083/login && break
+            sleep 5
+          done
+          body=$(curl -sf -u admin:admin123 "http://localhost:8083/ajax/books?limit=5")
+          echo "$body"
+          echo "$body" | jq -e '.version >= 1 and (.rows | type == "array")'
+
+      - name: Server log on failure
+        if: failure()
+        run: docker logs cwa 2>&1 | tail -100
+
+      - uses: docker/login-action@v3
+        if: steps.base.outputs.skip != 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push (amd64, arm64)
+        if: steps.base.outputs.skip != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: sync-image/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: CWA_IMAGE=${{ env.CWA_IMAGE }}@${{ steps.base.outputs.digest }}
+          labels: |
+            cwa-sync.base-digest=${{ steps.base.outputs.digest }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Calibre-Web Automated with the bulk /ajax/books endpoint for CWA Library Sync
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.run_number }}

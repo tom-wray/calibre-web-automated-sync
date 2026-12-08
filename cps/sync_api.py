@@ -51,7 +51,8 @@ def _book_row(entry) -> dict:
         # As Calibre stores it (e.g. "2.5"), so clients never round it through a float
         "series_index": str(entry.series_index) if series else None,
         "author_sort": entry.author_sort,
-        "last_modified": _iso(entry.last_modified),
+        # Same text as /ajax/book/<uuid>, so clients can compare the two
+        "last_modified": str(entry.last_modified) if entry.last_modified else None,
     }
 
 
