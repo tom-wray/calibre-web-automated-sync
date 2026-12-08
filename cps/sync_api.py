@@ -11,26 +11,30 @@ series index, author sort and last-modified, so a sync client has to make one re
 plus one per series. `GET /ajax/books` returns all of that for every book the user can see, a page
 at a time, so a whole library takes a few requests.
 
+Paging follows the rest of Calibre-Web (`/ajax/listbooks`, the OPDS feeds): `offset` and `limit`,
+with `limit` defaulting to the "books per page" setting, and `total` plus `rows` in the answer.
+
 Query parameters:
   offset  first book to return (default 0)
-  limit   books per page (default 1000, at most 5000)
+  limit   books per page (default: the server's books per page; at most 5000)
   since   ISO 8601 time: only books whose last_modified is later (optional)
 
-Books are ordered by id, so pages stay stable while paging. Visibility follows the same per-user
-rules as the OPDS feeds (restricted tags, languages, custom column, archived books).
+Books are ordered by id, so a page boundary only moves if books are added or deleted while a client
+is paging. `total` comes with every page: a client that sees it change between pages should start
+again. Visibility follows the same per-user rules as the OPDS feeds (restricted tags, languages,
+custom column, archived books).
 """
 
 from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request, abort
 
-from . import calibre_db, db
+from . import calibre_db, config, db
 from .usermanagement import requires_basic_auth_if_no_ano
 
 sync_api = Blueprint('sync_api', __name__)
 
 API_VERSION = 1
-DEFAULT_LIMIT = 1000
 MAX_LIMIT = 5000
 
 
@@ -88,7 +92,7 @@ def _book(entry):
 @requires_basic_auth_if_no_ano
 def bulk_books():
     offset = _int_arg("offset", 0, 0)
-    limit = _int_arg("limit", DEFAULT_LIMIT, 1, MAX_LIMIT)
+    limit = _int_arg("limit", config.config_books_per_page, 1, MAX_LIMIT)
     since = _since_arg()
 
     query = calibre_db.session.query(db.Books).filter(calibre_db.common_filters())
@@ -104,5 +108,5 @@ def bulk_books():
         "total": total,
         "offset": offset,
         "next_offset": next_offset if next_offset < total else None,
-        "books": [_book(e) for e in entries],
+        "rows": [_book(e) for e in entries],
     })
