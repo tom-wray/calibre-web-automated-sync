@@ -1,0 +1,37 @@
+# calibre-web-automated-sync image
+
+The official [Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated) image
+plus one module, `cps/sync_api.py`, which adds `GET /ajax/books`: series, series index, author sort
+and last-modified for every book a user can see, a page at a time. Sync clients such as
+[CWA Library Sync](https://github.com/tom-wray/cwa-library-sync) use it to read a whole library in a
+few requests instead of one per book and series. Nothing else about CWA changes.
+
+```yaml
+services:
+  calibre-web-automated:
+    image: ghcr.io/tom-wray/calibre-web-automated-sync:latest
+```
+
+Everything else in your compose file (volumes, ports, environment) stays as it is.
+
+## How it's built
+
+`sync-image/Dockerfile` starts from the official image, copies `cps/sync_api.py` in and registers it
+in `cps/main.py`. The *Sync image* workflow checks daily for a new official image; when there is
+one it rebuilds, checks that `/ajax/books` answers on a real server, and publishes amd64 and arm64.
+If CWA ever changes the lines the module hooks onto, the build fails instead of publishing an image
+without the endpoint, and the previous image stays in place.
+
+## The endpoint
+
+`GET /ajax/books?offset=0&limit=1000[&since=2026-01-01T00:00:00Z]`, with the same sign-in as OPDS.
+
+```json
+{"version": 1, "total": 2, "offset": 0, "next_offset": null, "server_time": "…",
+ "rows": [{"uuid": "…", "id": 3, "title": "…", "series": "Saga", "series_id": 1,
+           "series_index": "4.0", "author_sort": "Doe, Jane", "last_modified": "2026-12-08 00:51:54+00:00"}]}
+```
+
+Paging follows `/ajax/listbooks`. `limit` defaults to the server's books-per-page setting (at most
+5000). `series_index` and `last_modified` are the same text `/ajax/book/<uuid>` gives. The branch
+`bulk-books-endpoint` holds just this module, ready to offer to CWA.
