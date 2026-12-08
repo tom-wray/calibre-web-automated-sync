@@ -22,6 +22,7 @@ def main():
     from .cwa_functions import switch_theme, library_refresh, convert_library, epub_fixer, cwa_stats, cwa_check_status, cwa_settings, cwa_logs, profile_pictures, cwa_internal
     from .web import web
     from .opds import opds
+    from .sync_api import sync_api
     from .admin import admi
     from .gdrive import gdrive
     from .editbooks import editbook
@@ -66,6 +67,8 @@ def main():
     app.register_blueprint(cwa_logs)
     app.register_blueprint(profile_pictures)
     app.register_blueprint(cwa_internal)
+    # Bulk metadata for sync clients (calibre-web-automated-sync fork)
+    app.register_blueprint(sync_api)
 
     # Stock CW
     app.register_blueprint(search)
