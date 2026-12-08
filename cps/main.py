@@ -67,7 +67,6 @@ def main():
     app.register_blueprint(cwa_logs)
     app.register_blueprint(profile_pictures)
     app.register_blueprint(cwa_internal)
-    # Bulk metadata for sync clients (calibre-web-automated-sync fork)
     app.register_blueprint(sync_api)
 
     # Stock CW
