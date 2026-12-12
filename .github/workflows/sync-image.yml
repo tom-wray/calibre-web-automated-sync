@@ -1,6 +1,7 @@
 name: Sync image
 
 # Builds ghcr.io/<owner>/calibre-web-automated-sync: the official CWA image plus cps/sync_api.py
+# (GET /ajax/books and GET /ajax/progress)
 # (see sync-image/Dockerfile). Runs when the endpoint changes, by hand, and daily, when it only
 # rebuilds if CWA published a new image, so updates to CWA reach this image within a day.
 on:
@@ -63,6 +64,9 @@ jobs:
           body=$(curl -sf -u admin:admin123 "http://localhost:8083/ajax/books?limit=5")
           echo "$body"
           echo "$body" | jq -e '.version >= 1 and (.rows | type == "array")'
+          progress=$(curl -sf -u admin:admin123 "http://localhost:8083/ajax/progress?limit=5")
+          echo "$progress"
+          echo "$progress" | jq -e '.version >= 1 and (.rows | type == "array")'
 
       - name: Server log on failure
         if: failure()
@@ -87,7 +91,7 @@ jobs:
           labels: |
             cwa-sync.base-digest=${{ steps.base.outputs.digest }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.description=Calibre-Web Automated with the bulk /ajax/books endpoint for CWA Library Sync
+            org.opencontainers.image.description=Calibre-Web Automated with the read-only /ajax/books and /ajax/progress endpoints for sync apps
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.run_number }}
