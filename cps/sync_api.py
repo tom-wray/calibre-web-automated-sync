@@ -4,14 +4,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See CONTRIBUTORS for full list of authors.
 
-"""Bulk book metadata for sync clients, a page at a time (`/ajax/books`)."""
+"""Read-only endpoints for sync clients.
+
+- `/ajax/books`: bulk book metadata, a page at a time.
+- `/ajax/progress`: the user's reading progress from KOSync (KOReader, and anything else that
+  syncs through it), with the matching Calibre book, so an app can follow reading without asking
+  per document.
+"""
 
 from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request
 from flask_babel import gettext as _
 
-from . import logger, config, db, calibre_db
+from . import logger, config, db, calibre_db, ub
 from .usermanagement import requires_basic_auth_if_no_ano
 
 sync_api = Blueprint('sync_api', __name__)
@@ -95,4 +101,106 @@ def bulk_books():
         "offset": off,
         "next_offset": next_offset if next_offset < total else None,
         "rows": [_book_row(entry) for entry in entries],
+    })
+
+
+def _book_id_of(document):
+    """The Calibre book id a KOSync document points at: KOSync stores matched books by id."""
+    return int(document) if document and document.isdigit() else None
+
+
+def _isbn_of(entry):
+    for ident in entry.identifiers or []:
+        if (ident.type or "").lower() == "isbn" and ident.val:
+            return ident.val
+    return entry.isbn or None
+
+
+def _progress_row(record, entry, finished):
+    """One KOSync record. `book` is None for a document not matched to a visible book."""
+    percentage = record.percentage or 0.0
+    return {
+        "document": record.document,
+        # 0..1, as KOReader sends it (the table keeps 0..100)
+        "progress": round(min(max(percentage / 100.0, 0.0), 1.0), 6),
+        "device": record.device,
+        "device_id": record.device_id,
+        "updated_at": _iso(record.timestamp),
+        # Marked read in Calibre-Web, or synced at 99% or more
+        "finished": bool(finished),
+        "book": {
+            "id": entry.id,
+            "uuid": entry.uuid,
+            "title": entry.title,
+            "authors": [a.name.replace("|", ",") for a in entry.authors],
+            "isbn": _isbn_of(entry),
+            "formats": sorted({d.format.upper() for d in entry.data}),
+        } if entry is not None else None,
+    }
+
+
+@sync_api.route("/ajax/progress")
+@requires_basic_auth_if_no_ano
+def reading_progress():
+    """The signed-in user's KOSync progress, newest change last.
+
+    KOSync can only be asked about one document at a time, by its checksum. This lists them all:
+    `since` (ISO 8601) limits it to progress saved after that time, and paging matches
+    `/ajax/books` (`offset`, `limit`, `total`, `next_offset`). Read-only: nothing here changes
+    progress or read status.
+    """
+    try:
+        off = int(request.args.get("offset") or 0)
+        limit = min(int(request.args.get("limit") or 500), MAX_LIMIT)
+    except ValueError:
+        return jsonify({"success": False, "message": _("offset and limit must be whole numbers")}), 400
+    if off < 0 or limit < 1:
+        return jsonify({"success": False, "message": _("offset must be 0 or more and limit at least 1")}), 400
+    try:
+        since = _parse_since(request.args.get("since"))
+    except ValueError:
+        return jsonify({"success": False, "message": _("since must be an ISO 8601 time")}), 400
+
+    from .cw_login import current_user
+    from .progress_syncing.models import KOSyncProgress
+    from .progress_syncing.protocols.kosync import get_book_by_checksum
+
+    query = ub.session.query(KOSyncProgress).filter(KOSyncProgress.user_id == current_user.id)
+    if since:
+        query = query.filter(KOSyncProgress.timestamp > since)
+    total = query.count()
+    records = query.order_by(KOSyncProgress.timestamp, KOSyncProgress.id).offset(off).limit(limit).all()
+
+    # Documents saved before their book's checksum was known are matched now.
+    book_ids = {}
+    for r in records:
+        book_id = _book_id_of(r.document)
+        if book_id is None:
+            book_id = get_book_by_checksum(r.document)[0]
+        book_ids[r.id] = book_id
+    wanted = {b for b in book_ids.values() if b is not None}
+    # Same visibility as /ajax/books and the OPDS feeds
+    entries = {
+        e.id: e for e in calibre_db.session.query(db.Books)
+        .filter(db.Books.id.in_(wanted)).filter(calibre_db.common_filters()).all()
+    } if wanted else {}
+    finished = {
+        rb.book_id for rb in ub.session.query(ub.ReadBook).filter(
+            ub.ReadBook.user_id == current_user.id,
+            ub.ReadBook.book_id.in_(wanted),
+            ub.ReadBook.read_status == ub.ReadBook.STATUS_FINISHED,
+        ).all()
+    } if wanted else set()
+
+    next_offset = off + len(records)
+    return jsonify({
+        "version": API_VERSION,
+        "server_time": _iso(datetime.now(timezone.utc)),
+        "total": total,
+        "offset": off,
+        "next_offset": next_offset if next_offset < total else None,
+        "rows": [
+            _progress_row(r, entries.get(book_ids[r.id]), book_ids[r.id] in finished)
+            for r in records
+        ],
     })

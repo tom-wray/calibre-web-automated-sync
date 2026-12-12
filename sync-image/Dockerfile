@@ -1,5 +1,6 @@
-# Official Calibre-Web Automated plus the bulk metadata endpoint (cps/sync_api.py, GET /ajax/books)
-# that CWA Library Sync uses to read a whole library in a few requests.
+# Official Calibre-Web Automated plus cps/sync_api.py: GET /ajax/books, the bulk metadata CWA
+# Library Sync uses to read a whole library in a few requests, and GET /ajax/progress, every
+# KOSync position at once, which Readahead uses to follow reading.
 # Build from the repository root: docker build -f sync-image/Dockerfile .
 ARG CWA_IMAGE=ghcr.io/crocodilestick/calibre-web-automated:latest
 FROM ${CWA_IMAGE}

@@ -1,10 +1,18 @@
 # calibre-web-automated-sync image
 
 The official [Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated) image
-plus one module, `cps/sync_api.py`, which adds `GET /ajax/books`: series, series index, author sort
-and last-modified for every book a user can see, a page at a time. Sync clients such as
-[CWA Library Sync](https://github.com/tom-wray/cwa-library-sync) use it to read a whole library in a
-few requests instead of one per book and series. Nothing else about CWA changes.
+plus one module, `cps/sync_api.py`, with two read-only endpoints:
+
+- `GET /ajax/books`: series, series index, author sort and last-modified for every book a user can
+  see, a page at a time. Sync clients such as
+  [CWA Library Sync](https://github.com/tom-wray/cwa-library-sync) use it to read a whole library
+  in a few requests instead of one per book and series.
+- `GET /ajax/progress`: the user's KOSync reading positions (KOReader, and anything else that syncs
+  through KOSync) with the Calibre book each belongs to. KOSync itself only answers for one
+  document at a time, by checksum. [Readahead](https://github.com/tom-wray/booktrack) uses it to
+  follow reading.
+
+Nothing else about CWA changes: KOSync works exactly as before.
 
 ```yaml
 services:
@@ -18,11 +26,13 @@ Everything else in your compose file (volumes, ports, environment) stays as it i
 
 `sync-image/Dockerfile` starts from the official image, copies `cps/sync_api.py` in and registers it
 in `cps/main.py`. The *Sync image* workflow checks daily for a new official image; when there is
-one it rebuilds, checks that `/ajax/books` answers on a real server, and publishes amd64 and arm64.
+one it rebuilds, checks that both endpoints answer on a real server, and publishes amd64 and arm64.
 If CWA ever changes the lines the module hooks onto, the build fails instead of publishing an image
 without the endpoint, and the previous image stays in place.
 
-## The endpoint
+## The endpoints
+
+### Books
 
 `GET /ajax/books?offset=0&limit=1000[&since=2026-01-01T00:00:00Z]`, with the same sign-in as OPDS.
 
@@ -35,3 +45,21 @@ without the endpoint, and the previous image stays in place.
 Paging follows `/ajax/listbooks`. `limit` defaults to the server's books-per-page setting (at most
 5000). `series_index` and `last_modified` are the same text `/ajax/book/<uuid>` gives. The branch
 `bulk-books-endpoint` holds just this module, ready to offer to CWA.
+
+### Progress
+
+`GET /ajax/progress[?since=2026-12-01T00:00:00Z&offset=0&limit=500]`, with the same sign-in.
+
+```json
+{"version": 1, "total": 1, "offset": 0, "next_offset": null, "server_time": "…",
+ "rows": [{"document": "42", "progress": 0.4567, "device": "Boox Palma", "device_id": "…",
+           "updated_at": "2026-12-11T21:04:10+00:00", "finished": false,
+           "book": {"id": 42, "uuid": "…", "title": "Piranesi", "authors": ["Susanna Clarke"],
+                    "isbn": "9781635575637", "formats": ["EPUB"]}}]}
+```
+
+Only the signed-in user's progress, oldest change first. `since` limits it to progress saved after
+that time, so a client can ask for what changed since its last check; paging is as for books
+(`limit` defaults to 500). `progress` is 0 to 1. `finished` is true when Calibre-Web has the book
+as read (marked read, or synced at 99% or more). `book` is null for a document that isn't matched
+to a book the user can see. Nothing is written.
