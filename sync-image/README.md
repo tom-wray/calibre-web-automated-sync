@@ -3,10 +3,11 @@
 The official [Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated) image
 plus one module, `cps/sync_api.py`, with two read-only endpoints:
 
-- `GET /ajax/books`: series, series index, author sort and last-modified for every book a user can
-  see, a page at a time. Sync clients such as
+- `GET /ajax/books`: series, series index, author sort, last-modified, authors, ISBN and file
+  formats for every book a user can see, a page at a time. Sync clients such as
   [CWA Library Sync](https://github.com/tom-wray/cwa-library-sync) use it to read a whole library
-  in a few requests instead of one per book and series.
+  in a few requests instead of one per book and series, and
+  [Readahead](https://github.com/tom-wray/booktrack) to know which books you own.
 - `GET /ajax/progress`: the user's KOSync reading positions (KOReader, and anything else that syncs
   through KOSync) with the Calibre book each belongs to. KOSync itself only answers for one
   document at a time, by checksum. [Readahead](https://github.com/tom-wray/booktrack) uses it to
@@ -38,9 +39,15 @@ without the endpoint, and the previous image stays in place.
 
 ```json
 {"version": 1, "total": 2, "offset": 0, "next_offset": null, "server_time": "…",
- "rows": [{"uuid": "…", "id": 3, "title": "…", "series": "Saga", "series_id": 1,
-           "series_index": "4.0", "author_sort": "Doe, Jane", "last_modified": "2026-12-08 00:51:54+00:00"}]}
+ "rows": [{"uuid": "…", "id": 3, "title": "…", "authors": ["Jane Doe"], "isbn": "9780000000002",
+           "formats": ["EPUB"], "series": "Saga", "series_id": 1, "series_index": "4.0",
+           "author_sort": "Doe, Jane", "last_modified": "2026-12-08 00:51:54+00:00"}]}
 ```
+
+`authors` are display names in Calibre's order, `isbn` is the ISBN identifier (or Calibre's ISBN
+field) or null, and `formats` lists the files Calibre holds, upper case. They were added after the
+first release, still as version 1 since nothing was removed: a client that needs them should check
+the rows have them.
 
 Paging follows `/ajax/listbooks`. `limit` defaults to the server's books-per-page setting (at most
 5000). `series_index` and `last_modified` are the same text `/ajax/book/<uuid>` gives. The branch

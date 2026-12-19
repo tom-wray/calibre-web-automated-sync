@@ -63,7 +63,8 @@ jobs:
           done
           body=$(curl -sf -u admin:admin123 "http://localhost:8083/ajax/books?limit=5")
           echo "$body"
-          echo "$body" | jq -e '.version >= 1 and (.rows | type == "array")'
+          echo "$body" | jq -e '.version >= 1 and (.rows | type == "array")
+            and (.rows | all(has("authors") and has("isbn") and has("formats")))'
           progress=$(curl -sf -u admin:admin123 "http://localhost:8083/ajax/progress?limit=5")
           echo "$progress"
           echo "$progress" | jq -e '.version >= 1 and (.rows | type == "array")'
