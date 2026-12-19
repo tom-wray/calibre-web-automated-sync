@@ -46,12 +46,29 @@ def _parse_since(raw):
     return value
 
 
+def _authors_of(entry):
+    """Display names in Calibre's order, the order of the book's author sort ("Clarke, Susanna &
+    Doe, Jane"), without a query per author. Calibre keeps commas in names as "|"."""
+    order = [s.strip() for s in (entry.author_sort or "").split("&")]
+    rank = {s: i for i, s in reversed(list(enumerate(order)))}
+    ranked = sorted(entry.authors, key=lambda a: (rank.get((a.sort or "").strip(), len(order)), a.id))
+    return [a.name.replace("|", ",") for a in ranked]
+
+
+def _formats_of(entry):
+    return sorted({d.format.upper() for d in entry.data})
+
+
 def _book_row(entry) -> dict:
     series = entry.series[0] if entry.series else None
     return {
         "uuid": entry.uuid,
         "id": entry.id,
         "title": entry.title,
+        "authors": _authors_of(entry),
+        "isbn": _isbn_of(entry),
+        # File formats Calibre holds, e.g. ["EPUB", "M4B"]
+        "formats": _formats_of(entry),
         "series": series.name if series else None,
         "series_id": series.id if series else None,
         # As Calibre stores it (e.g. "2.5"), so clients never round it through a float
@@ -66,6 +83,10 @@ def _book_row(entry) -> dict:
 @requires_basic_auth_if_no_ano
 def bulk_books():
     """List every book the user can see with the metadata OPDS leaves out.
+
+    Each row has the series, author sort and last-modified time a sync client needs, plus the
+    authors, ISBN and file formats an app needs to recognise the book (Readahead uses them to
+    know which books someone owns).
 
     `/ajax/book/<uuid>` answers for one book and without the series name, so a sync client
     otherwise needs a request per book plus one per series. Paging matches `/ajax/listbooks`:
@@ -132,9 +153,9 @@ def _progress_row(record, entry, finished):
             "id": entry.id,
             "uuid": entry.uuid,
             "title": entry.title,
-            "authors": [a.name.replace("|", ",") for a in entry.authors],
+            "authors": _authors_of(entry),
             "isbn": _isbn_of(entry),
-            "formats": sorted({d.format.upper() for d in entry.data}),
+            "formats": _formats_of(entry),
         } if entry is not None else None,
     }
 
