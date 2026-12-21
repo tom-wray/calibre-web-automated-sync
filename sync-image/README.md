@@ -13,7 +13,13 @@ plus one module, `cps/sync_api.py`, with two read-only endpoints:
   document at a time, by checksum. [Readahead](https://github.com/tom-wray/booktrack) uses it to
   follow reading.
 
-Nothing else about CWA changes: KOSync works exactly as before.
+KOSync works exactly as before.
+
+It also makes one fix. When CWA looks up a new book online it applies the first result from the first
+source that answers, even if that is a study guide, a box set or a comic. `cps/metadata_match.py`
+picks the first result whose title and author both match, and otherwise tries the next source or
+leaves the book alone. CWA has its own version of this in development (not in v4.0.8); once a release
+has it, the build leaves CWA's code as it is and this module can go.
 
 ```yaml
 services:

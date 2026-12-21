@@ -1,13 +1,13 @@
 name: Sync image
 
 # Builds ghcr.io/<owner>/calibre-web-automated-sync: the official CWA image plus cps/sync_api.py
-# (GET /ajax/books and GET /ajax/progress)
+# (GET /ajax/books and GET /ajax/progress) and cps/metadata_match.py (import details must match the book)
 # (see sync-image/Dockerfile). Runs when the endpoint changes, by hand, and daily, when it only
 # rebuilds if CWA published a new image, so updates to CWA reach this image within a day.
 on:
   push:
     branches: [main]
-    paths: ["cps/sync_api.py", "sync-image/**", ".github/workflows/sync-image.yml"]
+    paths: ["cps/sync_api.py", "cps/metadata_match.py", "sync-image/**", ".github/workflows/sync-image.yml"]
   schedule:
     - cron: "17 4 * * *"
   workflow_dispatch:
@@ -57,6 +57,7 @@ jobs:
         run: |
           docker buildx build --load -t sync-test -f sync-image/Dockerfile --build-arg CWA_IMAGE="$CWA_IMAGE@${{ steps.base.outputs.digest }}" .
           docker run -d --name cwa -p 8083:8083 -e PUID=1000 -e PGID=1000 -e TZ=Etc/UTC sync-test
+          docker exec cwa grep -qE "pick_match\(|def _select_metadata_result\(" /app/calibre-web-automated/cps/metadata_helper.py
           for i in $(seq 1 90); do
             curl -sf -o /dev/null http://localhost:8083/login && break
             sleep 5

@@ -17,3 +17,9 @@ RUN main=/app/calibre-web-automated/cps/main.py && \
              -e "s/^    app.register_blueprint(cwa_internal)$/&\n    app.register_blueprint(sync_api)/" "$main" && \
       grep -q "^    app.register_blueprint(sync_api)$" "$main" ; \
     fi
+
+# On import, only use online details that belong to the same book (title and author must match).
+# Also fails the build if CWA changes the code it hooks onto.
+COPY --chown=abc:abc cps/metadata_match.py /app/calibre-web-automated/cps/metadata_match.py
+COPY sync-image/patch_metadata.py /tmp/patch_metadata.py
+RUN python3 /tmp/patch_metadata.py /app/calibre-web-automated/cps/metadata_helper.py && rm /tmp/patch_metadata.py
