@@ -23,3 +23,9 @@ RUN main=/app/calibre-web-automated/cps/main.py && \
 COPY --chown=abc:abc cps/metadata_match.py /app/calibre-web-automated/cps/metadata_match.py
 COPY sync-image/patch_metadata.py /tmp/patch_metadata.py
 RUN python3 /tmp/patch_metadata.py /app/calibre-web-automated/cps/metadata_helper.py && rm /tmp/patch_metadata.py
+
+# Match reading progress to its book even when the reader's copy is older than the library's file.
+# Fails the build too if CWA changes the code it hooks onto.
+COPY --chown=abc:abc cps/kosync_match.py /app/calibre-web-automated/cps/kosync_match.py
+COPY sync-image/patch_kosync.py /tmp/patch_kosync.py
+RUN python3 /tmp/patch_kosync.py /app/calibre-web-automated/cps/progress_syncing/protocols/kosync.py && rm /tmp/patch_kosync.py

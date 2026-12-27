@@ -13,7 +13,12 @@ plus one module, `cps/sync_api.py`, with two read-only endpoints:
   document at a time, by checksum. [Readahead](https://github.com/tom-wray/booktrack) uses it to
   follow reading.
 
-KOSync works exactly as before.
+KOSync works as before, with one addition. It recognises a book by a checksum of the file, and CWA
+rewrites files when a book's cover or details change, so progress from a copy downloaded earlier can end up
+belonging to no book. A client may add `calibre_book_uuid` and `calibre_book_format` to
+`PUT /kosync/syncs/progress`. If CWA doesn't know the checksum, `cps/kosync_match.py` records it for that
+book, and from then on every reader with the same copy is matched. A checksum CWA already knows is never
+changed, and clients that don't send the fields notice no difference.
 
 It also makes one fix. When CWA looks up a new book online it applies the first result from the first
 source that answers, even if that is a study guide, a box set or a comic. `cps/metadata_match.py`
@@ -32,7 +37,7 @@ Everything else in your compose file (volumes, ports, environment) stays as it i
 ## How it's built
 
 `sync-image/Dockerfile` starts from the official image, copies `cps/sync_api.py` in and registers it
-in `cps/main.py`. The *Sync image* workflow checks daily for a new official image; when there is
+in `cps/main.py`, then adds the two match modules with small patches. The *Sync image* workflow checks daily for a new official image; when there is
 one it rebuilds, checks that both endpoints answer on a real server, and publishes amd64 and arm64.
 If CWA ever changes the lines the module hooks onto, the build fails instead of publishing an image
 without the endpoint, and the previous image stays in place.
@@ -75,4 +80,4 @@ Only the signed-in user's progress, oldest change first. `since` limits it to pr
 that time, so a client can ask for what changed since its last check; paging is as for books
 (`limit` defaults to 500). `progress` is 0 to 1. `finished` is true when Calibre-Web has the book
 as read (marked read, or synced at 99% or more). `book` is null for a document that isn't matched
-to a book the user can see. Nothing is written.
+to a book the user can see. This endpoint writes nothing.
