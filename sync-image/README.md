@@ -1,7 +1,7 @@
 # calibre-web-automated-sync image
 
 The official [Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated) image
-plus one module, `cps/sync_api.py`, with two read-only endpoints:
+plus two modules, `cps/sync_api.py` and `cps/reading_notes.py`, with three endpoints:
 
 - `GET /ajax/books`: series, series index, author sort, last-modified, authors, ISBN and file
   formats for every book a user can see, a page at a time. Sync clients such as
@@ -12,6 +12,9 @@ plus one module, `cps/sync_api.py`, with two read-only endpoints:
   through KOSync) with the Calibre book each belongs to. KOSync itself only answers for one
   document at a time, by checksum. [Readahead](https://github.com/tom-wray/booktrack) uses it to
   follow reading.
+
+- `POST /ajax/reading-notes`: highlights, notes and saved words from the reader in CWA Library Sync, kept in step
+  across devices. They're in their own file, `reading-notes.db` in the config folder.
 
 KOSync works as before, with one addition. It recognises a book by a checksum of the file, and CWA
 rewrites files when a book's cover or details change, so progress from a copy downloaded earlier can end up
@@ -78,3 +81,23 @@ that time, so a client can ask for what changed since its last check; paging is 
 (`limit` defaults to 500). `progress` is 0 to 1. `finished` is true when Calibre-Web has the book
 as read (marked read, or synced at 99% or more). `book` is null for a document that isn't matched
 to a book the user can see. This endpoint writes nothing.
+
+### Reading notes
+
+`POST /ajax/reading-notes`, with a name and password (guests are refused).
+
+```json
+{"since": 12, "items": [{"id": "…", "kind": "highlight", "book": "<calibre uuid>", "updated": 1798539217020,
+                         "deleted": false, "data": {"text": "…"}}]}
+```
+
+The answer has everything of the user's that changed after number `since`, including what was just sent:
+
+```json
+{"version": 1, "store": "…", "seq": 14, "more": false, "items": [ … ]}
+```
+
+`kind` is `highlight` or `word`, and `data` is the client's own (at most 32 KB). For each `id` the newest `updated`
+(milliseconds) wins; a deleted item stays as a marker with empty `data`. Ask again from `seq` while `more` is true.
+At most 500 items go each way. `store` changes if the file is ever lost: send everything again from 0. The same goes
+if `seq` is ever below the `since` that was asked for, as after restoring a backup.
