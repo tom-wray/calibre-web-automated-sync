@@ -20,6 +20,15 @@ RUN main=/app/calibre-web-automated/cps/main.py && \
       grep -q "^    app.register_blueprint(sync_api)$" "$main" ; \
     fi
 
+# Highlights and saved words from the reader in CWA Library Sync: POST /ajax/reading-notes.
+RUN test ! -e /app/calibre-web-automated/cps/reading_notes.py
+COPY --chown=abc:abc cps/reading_notes.py /app/calibre-web-automated/cps/reading_notes.py
+RUN main=/app/calibre-web-automated/cps/main.py && \
+    sed -i -e "s/^    from .sync_api import sync_api$/&\n    from .reading_notes import reading_notes/" \
+           -e "s/^    app.register_blueprint(sync_api)$/&\n    app.register_blueprint(reading_notes)/" "$main" && \
+    grep -q "^    from .reading_notes import reading_notes$" "$main" && \
+    grep -q "^    app.register_blueprint(reading_notes)$" "$main"
+
 # Match reading progress to its book even when the reader's copy is older than the library's file.
 # Fails the build if CWA changes the code it hooks onto.
 RUN test ! -e /app/calibre-web-automated/cps/kosync_match.py
