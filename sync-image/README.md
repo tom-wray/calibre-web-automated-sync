@@ -20,11 +20,8 @@ belonging to no book. A client may add `calibre_book_uuid` and `calibre_book_for
 book, and from then on every reader with the same copy is matched. A checksum CWA already knows is never
 changed, and clients that don't send the fields notice no difference.
 
-It also makes one fix. When CWA looks up a new book online it applies the first result from the first
-source that answers, even if that is a study guide, a box set or a comic. `cps/metadata_match.py`
-picks the first result whose title and author both match, and otherwise tries the next source or
-leaves the book alone. CWA has its own version of this in development (not in v4.0.8); once a release
-has it, the build leaves CWA's code as it is and this module can go.
+Before CWA v5, this image also checked that details found online belonged to the same book. CWA now does
+that itself, so the image leaves its lookup alone.
 
 ```yaml
 services:
@@ -37,7 +34,7 @@ Everything else in your compose file (volumes, ports, environment) stays as it i
 ## How it's built
 
 `sync-image/Dockerfile` starts from the official image, copies `cps/sync_api.py` in and registers it
-in `cps/main.py`, then adds the two match modules with small patches. The *Sync image* workflow checks daily for a new official image; when there is
+in `cps/main.py`, then adds `cps/kosync_match.py` with a small patch. The *Sync image* workflow checks daily for a new official image; when there is
 one it rebuilds, checks that both endpoints answer on a real server, and publishes amd64 and arm64.
 If CWA ever changes the lines the module hooks onto, the build fails instead of publishing an image
 without the endpoint, and the previous image stays in place.

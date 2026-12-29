@@ -5,6 +5,8 @@
 ARG CWA_IMAGE=ghcr.io/crocodilestick/calibre-web-automated:latest
 FROM ${CWA_IMAGE}
 
+# Never copy over a file of CWA's own: v5 added a metadata_match.py, as this image once did.
+RUN test ! -e /app/calibre-web-automated/cps/sync_api.py
 COPY --chown=abc:abc cps/sync_api.py /app/calibre-web-automated/cps/sync_api.py
 
 # Register the blueprint next to CWA's own. Fails the build, rather than shipping an image
@@ -18,14 +20,9 @@ RUN main=/app/calibre-web-automated/cps/main.py && \
       grep -q "^    app.register_blueprint(sync_api)$" "$main" ; \
     fi
 
-# On import, only use online details that belong to the same book (title and author must match).
-# Also fails the build if CWA changes the code it hooks onto.
-COPY --chown=abc:abc cps/metadata_match.py /app/calibre-web-automated/cps/metadata_match.py
-COPY sync-image/patch_metadata.py /tmp/patch_metadata.py
-RUN python3 /tmp/patch_metadata.py /app/calibre-web-automated/cps/metadata_helper.py && rm /tmp/patch_metadata.py
-
 # Match reading progress to its book even when the reader's copy is older than the library's file.
-# Fails the build too if CWA changes the code it hooks onto.
+# Fails the build if CWA changes the code it hooks onto.
+RUN test ! -e /app/calibre-web-automated/cps/kosync_match.py
 COPY --chown=abc:abc cps/kosync_match.py /app/calibre-web-automated/cps/kosync_match.py
 COPY sync-image/patch_kosync.py /tmp/patch_kosync.py
 RUN python3 /tmp/patch_kosync.py /app/calibre-web-automated/cps/progress_syncing/protocols/kosync.py && rm /tmp/patch_kosync.py
