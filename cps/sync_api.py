@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, jsonify, request
 from flask_babel import gettext as _
 from sqlalchemy import literal_column
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from . import logger, config, db, calibre_db, ub
 from .usermanagement import requires_basic_auth_if_no_ano
@@ -96,8 +96,13 @@ def _details_of(books) -> dict:
     if plain and db.Books._has_isbn_column:
         # Calibre's old column, which CWA's own model leaves out
         column = literal_column("books.isbn")
-        for book_id, isbn in calibre_db.session.query(db.Books.id, column).filter(db.ids_in(db.Books.id, plain)):
-            isbns[book_id] = isbn
+        try:
+            isbns.update((book_id, isbn) for book_id, isbn in
+                         calibre_db.session.query(db.Books.id, column).filter(db.ids_in(db.Books.id, plain)).all())
+        except OperationalError:
+            # Calibre takes the column out when it brings an older library up to date, which can be while this runs
+            calibre_db.session.rollback()
+            db.Books._has_isbn_column = False
     return {b.id: {
         "id": b.id,
         "uuid": b.uuid,
