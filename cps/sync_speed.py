@@ -49,8 +49,10 @@ SETTINGS = ("config_books_per_page", "config_read_column", "config_restricted_co
 TEXT_TYPES = frozenset({"application/json", "application/atom+xml"})
 MIN_GZIP = 1024
 MAX_CACHE_BYTES = 8 * 1024 * 1024
-# The only parts of an answer that differ each time: when it was made.
-MADE_AT = re.compile(rb'"server_time":\s*"[^"]*"|<updated>[^<]*</updated>')
+# The only parts of an answer that differ each time: when it was made. A feed gives that first, and again for each of
+# its links; the other times in it are the days its books were added, which do count.
+SERVER_TIME = re.compile(rb'"server_time":\s*"[^"]*"')
+FEED_TIME = re.compile(rb"<updated>[^<]*</updated>")
 
 
 class PasswordMemory:
@@ -243,7 +245,9 @@ class AnswerCache:
 
 def etag_of(body):
     """The same for two answers that differ only in when they were made."""
-    return hashlib.blake2b(MADE_AT.sub(b"", body), digest_size=16).hexdigest()
+    made = FEED_TIME.search(body)
+    body = body.replace(made.group(), b"") if made else SERVER_TIME.sub(b"", body)
+    return hashlib.blake2b(body, digest_size=16).hexdigest()
 
 
 def _takes_gzip():

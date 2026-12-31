@@ -215,6 +215,13 @@ class TestAnswers:
         assert speed.etag_of(feed % (b"1", b"Emma")) == speed.etag_of(feed % (b"2", b"Emma"))
         assert speed.etag_of(feed % (b"1", b"Emma")) != speed.etag_of(feed % (b"1", b"Persuasion"))
 
+    def test_the_day_a_book_was_added_counts(self):
+        feed = b"<feed><updated>%s</updated><entry><title>Emma</title><updated>%s</updated></entry></feed>"
+        assert speed.etag_of(feed % (b"1", b"5")) == speed.etag_of(feed % (b"2", b"5"))
+        assert speed.etag_of(feed % (b"1", b"5")) != speed.etag_of(feed % (b"1", b"6"))
+        links = b"<feed><updated>%s</updated><entry><title>New</title><updated>%s</updated></entry></feed>"
+        assert speed.etag_of(links % (b"1", b"1")) == speed.etag_of(links % (b"2", b"2"))
+
 
 def test_it_can_be_switched_off(monkeypatch):
     app = Flask(__name__)
