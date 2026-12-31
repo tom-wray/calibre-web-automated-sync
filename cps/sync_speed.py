@@ -194,7 +194,8 @@ class LibraryState:
         try:
             tables = [n for (n,) in file.read("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
             # A library's rules can go by reading status or by date ("added in the last 30 days").
-            if "library" in tables and file.read("SELECT 1 FROM library LIMIT 1").fetchone():
+            if "library" in tables and file.read(
+                    "SELECT 1 FROM library WHERE rules IS NOT NULL AND rules NOT IN ('', 'null', '{}', '[]')").fetchone():
                 return None
             digest = hashlib.blake2b(digest_size=16)
             for name in tables:

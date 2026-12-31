@@ -126,6 +126,7 @@ class Exports:
     def install(self, helper):
         """Hooks onto `cps.helper`, which makes the copy and sends it."""
         send, export = helper.do_download_file, helper.do_calibre_export
+        helper._embed_on_download, helper.config  # AttributeError here, not on a request
 
         @functools.wraps(export)
         def exported(book_id, book_format, *args, **kwargs):
