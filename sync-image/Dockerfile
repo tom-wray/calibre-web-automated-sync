@@ -9,6 +9,10 @@ FROM ${CWA_IMAGE}
 RUN test ! -e /app/calibre-web-automated/cps/sync_api.py
 COPY --chown=abc:abc cps/sync_api.py /app/calibre-web-automated/cps/sync_api.py
 
+# Answers those and the OPDS lists faster and smaller. sync_api installs it; CWA_SYNC_SPEED=off turns it off.
+RUN test ! -e /app/calibre-web-automated/cps/sync_speed.py && test ! -e /app/calibre-web-automated/cps/sync_files.py
+COPY --chown=abc:abc cps/sync_speed.py cps/sync_files.py /app/calibre-web-automated/cps/
+
 # Register the blueprint next to CWA's own. Fails the build, rather than shipping an image
 # without the endpoint, if CWA ever changes the lines it hooks onto.
 RUN main=/app/calibre-web-automated/cps/main.py && \
