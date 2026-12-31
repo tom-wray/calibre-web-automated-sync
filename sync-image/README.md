@@ -1,7 +1,7 @@
 # calibre-web-automated-sync image
 
 The official [Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated) image
-plus two modules, `cps/sync_api.py` and `cps/reading_notes.py`, with three endpoints:
+plus modules of our own, `cps/sync_api.py` and `cps/reading_notes.py`, with three endpoints:
 
 - `GET /ajax/books`: series, series index, author sort, last-modified, authors, ISBN and file
   formats for every book a user can see, a page at a time. Sync clients such as
@@ -32,15 +32,43 @@ services:
     image: ghcr.io/tom-wray/calibre-web-automated-sync:latest
 ```
 
+Sync apps also get quicker and smaller answers (`cps/sync_speed.py`, `cps/sync_files.py`), with nothing to set up. See
+[Speed](#speed).
+
 Everything else in your compose file (volumes, ports, environment) stays as it is.
 
 ## How it's built
 
 `sync-image/Dockerfile` starts from the official image, copies `cps/sync_api.py` in and registers it
-in `cps/main.py`, then adds `cps/kosync_match.py` with a small patch. The *Sync image* workflow checks daily for a new official image; when there is
+in `cps/main.py`, adds the speed modules, then adds `cps/kosync_match.py` with a small patch. The *Sync image* workflow checks daily for a new official image; when there is
 one it rebuilds, checks that both endpoints answer on a real server, and publishes amd64 and arm64.
 If CWA ever changes the lines the module hooks onto, the build fails instead of publishing an image
 without the endpoint, and the previous image stays in place.
+
+## Speed
+
+All of this happens while CWA runs, so none of CWA's files are changed for it:
+
+- **Passwords.** CWA hashes the password on every request, which takes longer than most answers. One that was right is
+  remembered for an hour, in memory only, as a keyed digest that includes the stored hash: a changed password counts
+  at once. Wrong passwords and CWA's limit on guesses work as before.
+- **Lists.** `/ajax/books` and the OPDS lists of all books, all series, one series and one shelf are kept compressed (at
+  most 8 MB) until the library, the account or the settings change. SQLite says when either database was written to, by
+  any program, and then the rows are compared, so progress and downloads don't empty it. If a
+  *library* in CWA has rules (they can go by date), these lists are made anew each time.
+- **ETag and gzip.** OPDS, `/ajax/books`, `/ajax/progress` and `/ajax/reading-notes` are gzipped for clients that accept
+  it. Send the ETag back as `If-None-Match` to get an empty `304` when nothing changed. `server_time` doesn't count as
+  a change.
+- **Downloads.** With "embed metadata" on, Calibre writes a new copy of a book for every download. Copies are kept for a
+  day (at most 256 MB, in the container's temporary folder) until the book, its cover or its details change. A
+  download that broke off can go on with `Range` and `If-Range`; before, each copy had another ETag.
+- **Unknown files.** Asking for progress of a file that isn't in the library no longer goes through every book.
+
+`CWA_SYNC_SPEED=off` in the container's environment switches it all off. If a new CWA changes something this relies on,
+that part switches itself off, says so in the log ("Sync speed: …"), and the *Sync image* workflow shows a warning.
+
+`CWA_WEB_WORKERS=1`, a setting of CWA's own, saves about 130 MB for each web process less (the default is one per core, up
+to 4). One still answers 32 requests at once.
 
 ## The endpoints
 
