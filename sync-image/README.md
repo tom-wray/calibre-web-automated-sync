@@ -125,7 +125,7 @@ The answer has everything of the user's that changed after number `since`, inclu
 {"version": 1, "store": "…", "seq": 14, "more": false, "items": [ … ]}
 ```
 
-`kind` is `highlight` or `word`, and `data` is the client's own (at most 32 KB). For each `id` the newest `updated`
+`kind` is `highlight`, `word` or `person` (what the reader says about someone in a book), and `data` is the client's own (at most 32 KB). For each `id` the newest `updated`
 (milliseconds) wins; a deleted item stays as a marker with empty `data`. Ask again from `seq` while `more` is true.
 At most 500 items go each way. `store` changes if the file is ever lost: send everything again from 0. The same goes
 if `seq` is ever below the `since` that was asked for, as after restoring a backup.

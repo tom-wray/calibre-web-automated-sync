@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See CONTRIBUTORS for full list of authors.
 
-"""Keeps a reader's highlights, notes and saved words in step across their devices.
+"""Keeps a reader's highlights, saved words and notes about people in step across their devices.
 
 `POST /ajax/reading-notes` takes what changed on a device and answers with what changed elsewhere, in one request.
 Each item is the client's own JSON under an id the client chose; the newest `updated` time wins, and a deleted item
@@ -33,7 +33,7 @@ FILE_NAME = "reading-notes.db"
 MAX_ITEMS = 500
 MAX_DATA = 32 * 1024
 MAX_REQUEST = 8 * 1024 * 1024
-KINDS = ("highlight", "word")
+KINDS = ("highlight", "word", "person")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS store (id TEXT NOT NULL);
