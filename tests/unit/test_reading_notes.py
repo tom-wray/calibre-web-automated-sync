@@ -31,6 +31,12 @@ class TestExchange:
         assert ids(second) == ["a"] and second["seq"] > first["seq"]
         assert second["items"][0]["data"]["note"] == "é"
 
+    def test_notes_about_people_are_kept_too(self, con):
+        data = {"name": "Mr Marlow", "note": "Owns the boat", "sameAs": None, "apart": "", "person": True}
+        notes.exchange(con, 1, 0, [item("p", kind="person", data=data)])
+        got = notes.exchange(con, 1, 0, [])["items"][0]
+        assert got["kind"] == "person" and got["data"] == data
+
     def test_the_newest_change_wins_whichever_arrives_last(self, con):
         notes.exchange(con, 1, 0, [item(updated=200, data={"v": "new"})])
         assert notes.exchange(con, 1, 0, [item(updated=150, data={"v": "old"})])["items"][0]["data"] == {"v": "new"}
